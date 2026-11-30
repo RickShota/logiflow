@@ -19,7 +19,7 @@
 
 </div>
 
-> 🚧 **开发状态**：后端主体已完成——统一响应与全局异常、JWT + RBAC、物资管理、RabbitMQ 异步下单链路、Spring AI 流式对话、多轮记忆、工具调用与本地 RAG 知识库、Docker Compose 部署均已落地；Vue 3 + Naive UI 管理后台脚手架（`frontend/`）已就绪，业务页面开发中，详见下方路线图。
+> 🚧 **开发状态**：后端主体已完成——统一响应与全局异常、JWT + RBAC、物资管理、RabbitMQ 异步下单链路、Spring AI 流式对话、多轮记忆、工具调用与本地 RAG 知识库、Docker Compose 部署均已落地；Vue 3 + Naive UI 管理后台（`frontend/`）已完成登录、物资管理、申领订单与 AI 对话页面，详见下方路线图。
 
 ---
 
@@ -39,6 +39,7 @@ LogiFlow（**Logi**stics + **Flow**）是一个面向企业内部的物资申领
 | 📨 可靠投递 | 消费端手动 ACK；失败重试上限 3 次，避免毒消息死循环；生产端发送失败回滚订单事务 |
 | 🧹 数据治理 | MyBatis-Plus 全局逻辑删除，查询自动过滤，避免手写 `deleted = 0` |
 | 🧩 分层规范 | Controller / Service / DAO 三层，DTO / Entity / VO 严格分离，入参 `@Valid` 校验 |
+| 🖥️ 管理后台 | Vue 3 + TypeScript + Naive UI：登录、物资 CRUD、申领单提交与状态查询、AI 流式对话（Markdown 渲染） |
 | 🤖 AI 助手 | Spring AI 2.0 + DeepSeek（对话）+ Ollama `bge-m3`（RAG 向量化），SSE 流式输出、工具调用、多轮记忆 |
 | 🐳 一键部署 | 多阶段 Dockerfile + Compose 编排 MySQL / Redis / RabbitMQ / 应用 |
 
@@ -49,7 +50,7 @@ LogiFlow（**Logi**stics + **Flow**）是一个面向企业内部的物资申领
 | 语言与运行时 | Java 21 | 主语言，使用文本块等新语法 |
 | 应用框架 | Spring Boot 4.1.2 | 自动配置、内嵌 Tomcat 11 |
 | Web 层 | Spring WebMVC | RESTful API、参数绑定与校验 |
-| 前端 | Vue 3 + TypeScript + Vite 8 + Naive UI | 管理后台（`frontend/`），组件按需自动导入 |
+| 前端 | Vue 3 + TypeScript + Vite 8 + Naive UI | 管理后台（`frontend/`），组件按需自动导入；AI 消息用 marked 渲染、DOMPurify 消毒 |
 | 安全 | Spring Security + JJWT 0.11.5 | 无状态认证、BCrypt 密码加密、RBAC 鉴权 |
 | 持久层 | MyBatis-Plus 3.5.17 + MySQL 8.0 | 单表 CRUD、分页、逻辑删除、乐观锁 |
 | 缓存 | Redis（Lettuce 客户端） | 幂等 SETNX、消息重试计数 |
@@ -65,7 +66,7 @@ LogiFlow（**Logi**stics + **Flow**）是一个面向企业内部的物资申领
 ```mermaid
 flowchart LR
     subgraph Client["客户端"]
-        FE["Vue 3 管理后台<br/>（脚手架已就绪）"]
+        FE["Vue 3 管理后台<br/>（登录 / 物资 / 订单 / AI）"]
         CLI["curl / Postman"]
     end
 
@@ -315,6 +316,17 @@ npm install
 npm run dev   # http://localhost:5173，/api 代理到后端 8080
 ```
 
+启动后用测试账号登录，已实现以下页面：
+
+| 路由 | 页面 | 功能 |
+| --- | --- | --- |
+| `/login` | 登录 | JWT 登录，Token 存 localStorage |
+| `/materials` | 物资管理 | 关键词 / 分类筛选、分页、新增、编辑（乐观锁）、逻辑删除 |
+| `/orders` | 申领订单 | 选择物资提交申领单、按订单号 / 状态查询、刷新异步处理结果 |
+| `/ai` | AI 助手 | SSE 流式对话、Markdown 渲染、停止生成、新会话 |
+
+路由守卫会拦截未登录访问，接口返回 401 时自动清理登录态并跳回登录页。
+
 #### 常用命令
 
 ```bash
@@ -344,6 +356,7 @@ npm run lint    # ESLint + oxlint
 | `PUT` | `/api/materials/edit` | 修改物资（乐观锁） | JWT |
 | `DELETE` | `/api/materials/{id}` | 逻辑删除物资 | JWT |
 | `POST` | `/api/orders` | 提交申领单，异步扣库存 | JWT + `sys:order:add` |
+| `GET` | `/api/orders/page` | 分页查询当前用户申领单（`pageNum` / `pageSize` / `orderNo` / `status`） | JWT |
 | `GET` | `/api/ai/chat/stream` | SSE 流式 AI 对话（`message` 参数） | JWT |
 | `GET` | `/test/hello?name=LogiFlow` | 连通性测试 | 白名单 |
 | `GET` | `/test/biz-error` | 业务异常处理演示 | 白名单 |
@@ -471,9 +484,12 @@ stateDiagram-v2
 logiflow
 ├── frontend/            # Vue 3 + TypeScript + Vite + Naive UI 管理后台
 │   ├── src/
-│   │   ├── router/      # 路由配置
-│   │   ├── stores/      # Pinia 状态
-│   │   └── views/       # 页面组件
+│   │   ├── api/         # fetch 封装，auth / material / order / ai 接口
+│   │   ├── layouts/     # 侧边栏 + 顶栏后台布局
+│   │   ├── router/      # 路由配置与登录守卫
+│   │   ├── stores/      # Pinia 登录态
+│   │   ├── utils/       # session / 查询串 / 时间格式化
+│   │   └── views/       # 登录、物资、订单、AI 对话页面
 │   └── vite.config.ts   # 开发代理：/api -> localhost:8080
 ├── src/main/java/com/rickrone/logiflow
 │   ├── common
@@ -540,7 +556,8 @@ logiflow
 - [x] 后端多阶段构建 Dockerfile
 - [x] Docker Compose 编排 MySQL / Redis / RabbitMQ / Backend
 - [x] Vue 3 + Naive UI 脚手架（`frontend/`，Vite 代理已配置）
-- [ ] Vue 3 管理后台：登录、物资、订单页面
+- [x] 管理后台页面：登录、物资管理、申领单提交 / 查询、AI 流式对话
+- [x] 订单分页查询接口 `GET /api/orders/page`
 - [ ] Nginx 部署前端静态资源
 
 ### 🚧 Phase 5 · AI 助手（进行中）

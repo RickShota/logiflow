@@ -3,6 +3,7 @@ package com.rickrone.logiflow.config;
 import com.rickrone.logiflow.security.JwtAuthenticationFilter;
 import com.rickrone.logiflow.security.RestAccessDeniedHandler;
 import com.rickrone.logiflow.security.RestAuthenticationEntryPoint;
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -68,6 +69,11 @@ public class SecurityConfig {
 
             // 请求授权配置
             .authorizeHttpRequests(auth -> auth
+                    // SSE 流式接口在结束时触发 ASYNC 二次分发，此时 JWT 过滤器默认不参与，
+                    // SecurityContext 没有传播，会被 AuthorizationFilter 误判为匿名并 403，
+                    // 表现为正文已经推送完但连接被异常关闭（前端 fetch 一直等不到 EOF）。
+                    // 首次请求已经完成鉴权，异步分发与错误页不再重复校验。
+                    .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                     // 放行白名单（如登录接口、注册接口、以及我们刚才写的测试接口）
                     .requestMatchers("/api/auth/**", "/test/**").permitAll()
                     // 其他所有请求都需要鉴权认证

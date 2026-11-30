@@ -1,6 +1,7 @@
 package com.rickrone.logiflow.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.rickrone.logiflow.common.exception.BusinessException;
 import com.rickrone.logiflow.mapper.BizMaterialMapper;
 import com.rickrone.logiflow.mapper.BizOrderMapper;
@@ -9,14 +10,22 @@ import com.rickrone.logiflow.model.dto.OrderCreateDTO;
 import com.rickrone.logiflow.model.entity.BizMaterial;
 import com.rickrone.logiflow.model.entity.BizOrder;
 import com.rickrone.logiflow.model.entity.SysUser;
+import com.rickrone.logiflow.model.vo.OrderVO;
 import com.rickrone.logiflow.mq.OrderMessage;
 import com.rickrone.logiflow.mq.OrderProducer;
 import com.rickrone.logiflow.service.OrderService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -60,5 +69,52 @@ public class OrderServiceImpl implements OrderService {
     );
 
     return oderNo;
+  }
+
+  @Override
+  public Page<OrderVO> getMyOrderPage(String username, long pageNum, long pageSize,
+                                      String orderNo, Integer status) {
+    // 1. 当前用户：订单按 userId 隔离，避免看到他人的申领记录
+    SysUser user = sysUserMapper.selectOne(
+        new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, username)
+    );
+    if (user == null) {
+      throw new BusinessException("用户不存在");
+    }
+
+    // 2. 组装分页条件：订单号模糊匹配，状态精确匹配，均为可选
+    Page<BizOrder> pageParam = new Page<>(pageNum, pageSize);
+    LambdaQueryWrapper<BizOrder> query = new LambdaQueryWrapper<>();
+    query.eq(BizOrder::getUserId, user.getId());
+    if (StringUtils.hasText(orderNo)) {
+      query.like(BizOrder::getOrderNo, orderNo);
+    }
+    if (status != null) {
+      query.eq(BizOrder::getStatus, status);
+    }
+    query.orderByDesc(BizOrder::getId);
+
+    Page<BizOrder> entityPage = bizOrderMapper.selectPage(pageParam, query);
+
+    // 3. 批量取物资名，避免逐条查询的 N+1；已逻辑删除的物资查不到，用占位文案兜底
+    Set<Long> materialIds = entityPage.getRecords().stream()
+            .map(BizOrder::getMaterialId)
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+    Map<Long, String> materialNames = materialIds.isEmpty()
+            ? Map.of()
+            : bizMaterialMapper.selectBatchIds(materialIds).stream()
+                    .collect(Collectors.toMap(BizMaterial::getId, BizMaterial::getMaterialName));
+
+    // 4. Entity Page -> VO Page，只暴露 VO 中声明的字段
+    Page<OrderVO> voPage = new Page<>(entityPage.getCurrent(), entityPage.getSize(), entityPage.getTotal());
+    List<OrderVO> records = entityPage.getRecords().stream().map(order -> {
+      OrderVO vo = new OrderVO();
+      BeanUtils.copyProperties(order, vo);
+      vo.setMaterialName(materialNames.getOrDefault(order.getMaterialId(), "物资已删除"));
+      return vo;
+    }).toList();
+    voPage.setRecords(records);
+    return voPage;
   }
 }

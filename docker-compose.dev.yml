@@ -1,0 +1,19 @@
+# 日常开发叠层：给中间件补上宿主机端口映射，
+# 让本地运行的 Spring Boot（IDEA 里的 LogiflowServerApplication）直连容器。
+#
+# 用法：docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d mysql redis rabbitmq
+#
+# 注意：3306/6379/5672 与本机 Homebrew 服务冲突，
+# 启动前需先执行 brew services stop mysql redis rabbitmq
+services:
+  mysql:
+    ports:
+      - "127.0.0.1:3306:3306"
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  rabbitmq:
+    ports:
+      - "127.0.0.1:5672:5672"

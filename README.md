@@ -13,12 +13,13 @@
 ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-FF6600?style=flat-square&logo=rabbitmq&logoColor=white)
 ![Spring AI](https://img.shields.io/badge/Spring_AI-2.0.3-6DB33F?style=flat-square)
 ![DeepSeek](https://img.shields.io/badge/DeepSeek-API-4D6BFE?style=flat-square)
+![Ollama](https://img.shields.io/badge/Ollama-bge--m3-000000?style=flat-square&logo=ollama&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)
 
 </div>
 
-> 🚧 **开发状态**：后端主体已完成——统一响应与全局异常、JWT + RBAC、物资管理、RabbitMQ 异步下单链路、Spring AI 流式对话、Docker Compose 部署均已落地；Vue 3 + Naive UI 管理后台脚手架（`frontend/`）已就绪，业务页面开发中，详见下方路线图。
+> 🚧 **开发状态**：后端主体已完成——统一响应与全局异常、JWT + RBAC、物资管理、RabbitMQ 异步下单链路、Spring AI 流式对话、多轮记忆、工具调用与本地 RAG 知识库、Docker Compose 部署均已落地；Vue 3 + Naive UI 管理后台脚手架（`frontend/`）已就绪，业务页面开发中，详见下方路线图。
 
 ---
 
@@ -38,7 +39,7 @@ LogiFlow（**Logi**stics + **Flow**）是一个面向企业内部的物资申领
 | 📨 可靠投递 | 消费端手动 ACK；失败重试上限 3 次，避免毒消息死循环；生产端发送失败回滚订单事务 |
 | 🧹 数据治理 | MyBatis-Plus 全局逻辑删除，查询自动过滤，避免手写 `deleted = 0` |
 | 🧩 分层规范 | Controller / Service / DAO 三层，DTO / Entity / VO 严格分离，入参 `@Valid` 校验 |
-| 🤖 AI 助手 | Spring AI 2.0 + DeepSeek（OpenAI 兼容协议），`ChatClient` SSE 流式输出 |
+| 🤖 AI 助手 | Spring AI 2.0 + DeepSeek（对话）+ Ollama `bge-m3`（RAG 向量化），SSE 流式输出、工具调用、多轮记忆 |
 | 🐳 一键部署 | 多阶段 Dockerfile + Compose 编排 MySQL / Redis / RabbitMQ / 应用 |
 
 ## 🧰 技术栈
@@ -53,7 +54,7 @@ LogiFlow（**Logi**stics + **Flow**）是一个面向企业内部的物资申领
 | 持久层 | MyBatis-Plus 3.5.17 + MySQL 8.0 | 单表 CRUD、分页、逻辑删除、乐观锁 |
 | 缓存 | Redis（Lettuce 客户端） | 幂等 SETNX、消息重试计数 |
 | 消息 | RabbitMQ + Spring AMQP | 异步扣库存；延时关单（规划） |
-| AI | Spring AI 2.0.3 + DeepSeek | `ChatClient` 流式对话，经 OpenAI 兼容协议接入 |
+| AI | Spring AI 2.0.3 + DeepSeek + Ollama | `ChatClient` 流式对话经 OpenAI 兼容协议接入；本地 `bge-m3` 做 RAG 向量化，`SimpleVectorStore` 内存检索 |
 | 构建 | Maven Wrapper | 无需预装 Maven，`./mvnw` 开箱即用 |
 | 部署 | Docker + Docker Compose | 多阶段构建与一键编排 |
 
@@ -85,11 +86,13 @@ flowchart LR
     end
 
     LLM[["DeepSeek API<br/>（外部服务）"]]
+    OLLAMA[["Ollama<br/>bge-m3（本地 embedding）"]]
 
     FE --> SEC
     CLI --> SEC
     SEC --> CTRL --> SVC
     SEC --> AI --> LLM
+    AI -.->|RAG 向量检索| OLLAMA
     SVC --> MAPPER --> DB
     SVC --> PROD --> BROKER
     BROKER --> CONS
@@ -161,6 +164,8 @@ docker compose logs -f app
 ```
 
 > AI 相关变量（`AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL`）已通过 `app.environment` 注入应用容器，未设置时回退到 Compose 中的默认值。`AI_API_KEY` 留空不影响其他功能，仅 `/api/ai/**` 调用失败。
+>
+> RAG 的 embedding 默认通过 `host.docker.internal:11434` 访问宿主机 Ollama；如果 Ollama 在其他地址，在 `.env` 中设置 `OLLAMA_BASE_URL`。Ollama 不可用时检索自动降级，不影响普通对话。
 
 启动后：
 
@@ -195,13 +200,21 @@ docker compose down -v    # 连数据卷一起删除（下次重新执行 init.s
 | MySQL | 8.0 | `localhost:3306` |
 | Redis | 6.0+ | `localhost:6379` |
 | RabbitMQ | 3.x | `localhost:5672` / 管理台 `15672` |
+| Ollama | 0.4+（可选） | `localhost:11434`，RAG 知识库需要 `bge-m3` 模型 |
 
 macOS 下可用 Homebrew 一键安装并启动：
 
 ```bash
 brew install openjdk@21 mysql redis rabbitmq
 brew services start mysql redis rabbitmq
+
+# 可选：RAG 知识库需要本地 embedding 模型（约 1.2 GB）
+brew install ollama
+brew services start ollama
+ollama pull bge-m3
 ```
+
+> 国内网络下 `ollama pull` 可能拉取失败，可改从 ModelScope 下载 `gpustack/bge-m3-GGUF` 的 GGUF 文件，再用 `ollama create bge-m3 -f Modelfile` 导入。
 
 #### 1. 准备环境变量
 
@@ -254,6 +267,8 @@ VALUES ('admin', '$2y$10$hBFLflrcjFhzHdtvfb5xMuvypW0x.Q8JpHaPcisz/3AyLaOBdZ3iK',
 | `AI_API_KEY` | 空 | DeepSeek API Key；为空时仅 AI 接口调用失败，不影响其他功能 |
 | `AI_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI 兼容端点；Spring AI 2.0 的 base-url 需包含 `/v1` |
 | `AI_MODEL` | `deepseek-flash` | 对话模型名称 |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama 地址，RAG 检索使用 |
+| `OLLAMA_EMBEDDING_MODEL` | `bge-m3` | 向量化模型；必须与建索引时一致，更换后需重建索引 |
 
 以上变量均可写入项目根目录的 `.env`（本地启动自动加载），或通过系统环境变量注入。**密钥类配置不要写进 `application.yml`**，该文件会随代码提交。
 
@@ -363,6 +378,32 @@ npm run lint    # ESLint + oxlint
 
 > 例外：`GET /api/ai/chat/stream` 是 SSE 流式接口，按 `text/event-stream` 直接推送文本片段，不包装为 `Result`。
 
+## 🤖 AI 助手与 RAG
+
+对话生成与向量化由两套模型分工完成，可以独立替换：
+
+| 角色 | 提供方 | 配置 |
+| --- | --- | --- |
+| 对话生成（chat） | DeepSeek（OpenAI 兼容协议） | `spring.ai.openai.*`，变量 `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` |
+| 向量化（embedding） | 本地 Ollama `bge-m3`（1024 维） | `spring.ai.ollama.*`，变量 `OLLAMA_BASE_URL` / `OLLAMA_EMBEDDING_MODEL` |
+
+> Spring AI 的 OpenAI 与 Ollama 自动配置默认都会生效，`application.yml` 通过 `spring.ai.model.chat=openai`、`spring.ai.model.embedding=ollama` 显式选择，避免 Bean 冲突。
+
+**知识库工作方式**
+
+1. 文档放在 `src/main/resources/knowledge/`（当前为示例 `warehouse-rules.md`），支持 Markdown。
+2. 启动时 `KnowledgeBaseLoader` 用 `TokenTextSplitter` 切块 → 调用 Ollama 向量化 → 写入内存向量库 `SimpleVectorStore`，并缓存到 `data/vector-store.json`（已 gitignore）。
+3. 对话请求先由 `QuestionAnswerAdvisor` 检索 topK=4 的相关片段并拼进 prompt，再交给 DeepSeek；系统提示词要求回答注明依据文档、片段中没有的信息不得编造。
+4. 修改知识库文档后需删除 `data/vector-store.json` 再重启，才会重新建索引。建库和查询必须使用同一个 embedding 模型。
+
+**故障降级**
+
+`ResilientRagAdvisor` 包在检索 Advisor 外层：Ollama 未启动或模型缺失时只记录 `WARN` 日志并跳过本次检索，对话继续由 DeepSeek 完成，不会让整个 `/api/ai/chat/stream` 请求失败。
+
+**不使用 Ollama？**
+
+把 `spring.ai.model.embedding` 指向其他 OpenAI 兼容的 embedding 服务，并配置 `spring.ai.openai.embedding.base-url` / `api-key` / `model` 即可；更换模型后需重建索引。
+
 ## 🔐 认证与权限
 
 ```mermaid
@@ -441,6 +482,7 @@ logiflow
 │   │   └── utils        # JwtUtils 签发 / 解析 / 校验
 │   ├── config           # SecurityConfig、RabbitMQConfig、MyBatis-Plus 配置
 │   ├── controller       # 认证、物资、订单、AI 对话、联调接口
+│   ├── ai               # MaterialTools / KnowledgeBaseLoader / ResilientRagAdvisor
 │   ├── mq               # OrderProducer / OrderConsumer / OrderMessage
 │   ├── security         # JWT 过滤器、UserDetailsServiceImpl、401/403 处理器
 │   ├── service          # 业务接口与实现（物资 / 订单）
@@ -451,7 +493,9 @@ logiflow
 │       └── vo           # MaterialVO 等出参对象
 ├── src/main/resources
 │   ├── application.yml  # 数据源、Redis、RabbitMQ、JWT、AI 配置（支持环境变量覆盖，自动加载 .env）
+│   ├── knowledge/       # RAG 知识库文档（Markdown，启动时索引）
 │   └── db/init.sql      # 建库 + 7 张表
+├── data/                # 向量库缓存（运行时生成，已 gitignore）
 ├── docs/BLUEPRINT.md    # 项目蓝图与实施路线
 ├── Dockerfile           # 多阶段构建（Maven 构建 + JRE 运行）
 ├── docker-compose.yml   # MySQL / Redis / RabbitMQ / 应用一键编排
@@ -503,8 +547,10 @@ logiflow
 
 - [x] 接入 Spring AI 2.0.3（OpenAI 兼容协议）与 DeepSeek
 - [x] SSE 流式对话接口 `/api/ai/chat/stream`
-- [ ] 对话记忆与多轮会话
-- [ ] 基于物资 / 订单数据的工具调用（Function Calling）
+- [x] 对话记忆与多轮会话
+- [x] 基于物资 / 订单数据的工具调用（Function Calling）
+- [x] RAG 知识库：Ollama `bge-m3` 向量化 + 检索增强，Ollama 不可用时自动降级
+- [ ] 知识库文档上传与增量索引
 
 ## 🤝 贡献
 

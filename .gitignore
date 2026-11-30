@@ -40,3 +40,6 @@ logs/
 
 ### 本地环境变量 ###
 .env
+
+### 向量库本地缓存（SimpleVectorStore.save 生成） ###
+data/

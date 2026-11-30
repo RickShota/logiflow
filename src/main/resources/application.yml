@@ -17,8 +17,13 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
 
-  # AI：DeepSeek 通过 OpenAI 兼容协议接入，因此使用 openai starter
+  # AI：生成（chat）走 DeepSeek（OpenAI 兼容协议），向量化（embedding）走本地 Ollama
   ai:
+    # 多供应商选择：OpenAI 与 Ollama 的自动配置默认都是 matchIfMissing=true，
+    # 两个 starter 同时存在时必须显式指定，否则各自注册 ChatModel/EmbeddingModel 导致 Bean 冲突
+    model:
+      chat: openai      # 对话生成用 DeepSeek
+      embedding: ollama # 向量化用本地 Ollama（DeepSeek 没有 embeddings 接口）
     openai:
       api-key: ${AI_API_KEY:} # 密钥只放 .env / 环境变量，禁止写入本文件
       # Spring AI 2.0 改用 openai-java SDK，base-url 必须包含 /v1（默认值即 https://api.openai.com/v1）；
@@ -28,6 +33,11 @@ spring:
         # 2.0 起 options.* 已拍平为 chat.*；旧写法 spring.ai.openai.chat.options.model 已标记废弃
         model: ${AI_MODEL:deepseek-flash}
         temperature: 0.7 # 采样温度 0~2，越高越发散，0.7 适合日常对话
+    # 本地 Ollama：仅承担 embedding。使用前需安装 Ollama 并执行 ollama pull bge-m3
+    ollama:
+      base-url: ${OLLAMA_BASE_URL:http://localhost:11434}
+      embedding:
+        model: ${OLLAMA_EMBEDDING_MODEL:bge-m3}
 
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}

@@ -59,6 +59,25 @@
       <groupId>org.springframework.ai</groupId>
       <artifactId>spring-ai-starter-model-openai</artifactId>
     </dependency>
+    <!-- 向量库模块：提供 VectorStore 接口与内存版 SimpleVectorStore。
+         2.0 起 vectorstore 从核心包拆成独立 artifact，OpenAI starter 不会传递引入，
+         代码里用到 VectorStore 时必须显式声明（版本由上方 spring-ai-bom 管理） -->
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-vector-store</artifactId>
+    </dependency>
+    <!-- 本地 Ollama starter：只用于 embedding（bge-m3），chat 仍走上面的 OpenAI 兼容 DeepSeek。
+         注意：OpenAI 与 Ollama 两套自动配置默认都是 matchIfMissing=true，
+         必须通过 spring.ai.model.chat / spring.ai.model.embedding 显式选择，否则会抢注册 Bean -->
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-starter-model-ollama</artifactId>
+    </dependency>
+    <!-- RAG 检索增强 Advisor：QuestionAnswerAdvisor 负责把检索到的知识片段拼进 prompt -->
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-vector-store-advisor</artifactId>
+    </dependency>
 
     <!-- MyBatis-Plus 核心依赖（Spring Boot 4 专用 starter）
          Boot 4 下必须用这个 boot4 starter，用 3.x 的 boot3 starter 自动配置不会生效，Mapper 无法注册 -->

@@ -43,8 +43,9 @@ mysql -uroot -h127.0.0.1 < src/main/resources/db/init.sql
 | MySQL 8.0 | localhost:3306,root 无密码,库 `logiflow_db` |
 | Redis | localhost:6379,无密码 |
 | RabbitMQ | localhost:5672,guest/guest,管理台 http://localhost:15672 |
+| Ollama | localhost:11434,embedding 模型 `bge-m3`(仅 RAG 需要) |
 
-连接配置在 `src/main/resources/application.yml`。`@SpringBootTest` 的 `contextLoads` 需要三个服务都在运行;Redis/RabbitMQ 未启动时应用初始化阶段会失败。
+连接配置在 `src/main/resources/application.yml`。`@SpringBootTest` 的 `contextLoads` 需要 MySQL/Redis/RabbitMQ 都在运行;Redis/RabbitMQ 未启动时应用初始化阶段会失败。Ollama 未启动不影响应用启动,`KnowledgeBaseLoader` 会捕获异常并让 RAG 降级。
 
 ## 技术栈要点
 
@@ -52,6 +53,7 @@ mysql -uroot -h127.0.0.1 < src/main/resources/db/init.sql
 - MyBatis-Plus 3.5.17,使用 Boot 4 专用的 `mybatis-plus-spring-boot4-starter`(3.5.5 的 boot3 starter 在 Boot 4 下自动配置不生效,会导致 Mapper 无法注册)。
 - Spring Security 已配置无状态 JWT 认证 + RBAC 权限加载(见 `SecurityConfig` / `JwtAuthenticationFilter` / `UserDetailsServiceImpl`),`/api/auth/**` 与 `/test/**` 为白名单。
 - Lombok 在 `maven-compiler-plugin` 中显式声明了注解处理器,命令行编译与 IDE 均可用。
+- AI 能力:对话(chat)用 `spring-ai-starter-model-openai` 接 DeepSeek;RAG 的 embedding 用 `spring-ai-starter-model-ollama` + 本地 `bge-m3`。两套模型自动配置默认都是 `matchIfMissing=true`,必须在 `application.yml` 用 `spring.ai.model.chat/embedding` 显式选择,否则 Bean 冲突。知识库文档放 `src/main/resources/knowledge/`,启动时由 `KnowledgeBaseLoader` 切块入库并缓存到 `data/vector-store.json`(已 gitignore;文档更新后删除该文件重建)。
 - 前端 `frontend/`:Vue 3 + TypeScript + Vite 8 + Naive UI,组件经 `unplugin-vue-components` 按需自动导入;开发代理在 `vite.config.ts`(将 `/api` 转发到 `localhost:8080`),尚未接入 Nginx 与 Compose 前端服务。
 
 ## 代码结构与约定
@@ -77,3 +79,4 @@ README 规划的分层规范:Controller / Service / DAO 三层,DTO、Entity、VO
 
 - 代码风格:2 空格缩进,注释用中文。
 - 本机为 macOS (Apple Silicon),shell 为 zsh。
+- 本机代理的 TUN 模式会把模型下载域名解析为 `198.18.x` 假 IP,`ollama pull` 会因 Ollama 的 SSRF 检查失败;bge-m3 已改用 ModelScope 上的 `gpustack/bge-m3-GGUF` + `ollama create` 导入,重新拉取模型时注意这一点。

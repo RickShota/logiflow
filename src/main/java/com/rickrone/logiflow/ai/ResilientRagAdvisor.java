@@ -25,7 +25,7 @@ public class ResilientRagAdvisor implements BaseAdvisor {
   }
 
   @Override
-  public ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
+  public @NonNull ChatClientRequest before(ChatClientRequest request, AdvisorChain chain) {
     try {
       return delegate.before(request, chain);
     } catch (Exception e) {

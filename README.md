@@ -19,7 +19,7 @@
 
 </div>
 
-> 🚧 **开发状态**：后端主体已完成——统一响应与全局异常、JWT + RBAC、物资管理、RabbitMQ 异步下单链路、Spring AI 流式对话、多轮记忆、工具调用与本地 RAG 知识库、Docker Compose 部署均已落地；Vue 3 + Naive UI 管理后台（`frontend/`）已完成登录、物资管理、申领订单与 AI 对话页面，详见下方路线图。
+> 🚧 **开发状态**：后端主体已完成——统一响应与全局异常、JWT + RBAC、物资管理、RabbitMQ 异步下单链路、Spring AI 流式对话、多轮记忆、工具调用与本地 RAG 知识库、Docker Compose 部署均已落地；Vue 3 + Naive UI 管理后台（`frontend/`）已完成登录、物资管理、申领订单与 AI 对话页面，并统一为工业风白色主题。AI 侧已支持 DeepSeek 深度思考开关、思考过程流式展示、会话与工具的数据隔离，详见下方路线图。
 
 ---
 
@@ -39,8 +39,9 @@ LogiFlow（**Logi**stics + **Flow**）是一个面向企业内部的物资申领
 | 📨 可靠投递 | 消费端手动 ACK；失败重试上限 3 次，避免毒消息死循环；生产端发送失败回滚订单事务 |
 | 🧹 数据治理 | MyBatis-Plus 全局逻辑删除，查询自动过滤，避免手写 `deleted = 0` |
 | 🧩 分层规范 | Controller / Service / DAO 三层，DTO / Entity / VO 严格分离，入参 `@Valid` 校验 |
-| 🖥️ 管理后台 | Vue 3 + TypeScript + Naive UI：登录、物资 CRUD、申领单提交与状态查询、AI 流式对话（Markdown 渲染） |
-| 🤖 AI 助手 | Spring AI 2.0 + DeepSeek（对话）+ Ollama `bge-m3`（RAG 向量化），SSE 流式输出、工具调用、多轮记忆 |
+| 🖥️ 管理后台 | Vue 3 + TypeScript + Naive UI：登录、物资 CRUD、申领单提交与状态查询、AI 流式对话（Markdown 渲染）；工业风白色主题 |
+| 🤖 AI 助手 | Spring AI 2.0 + DeepSeek（对话）+ Ollama `bge-m3`（RAG 向量化），SSE 流式输出、工具调用、多轮记忆；深度思考开关与思考过程展示 |
+| 🔒 AI 数据隔离 | 会话记忆 key 绑定登录用户；工具调用通过 `ToolContext` 获取当前用户，订单查询与普通接口保持同一数据范围 |
 | 🐳 一键部署 | 多阶段 Dockerfile + Compose 编排 MySQL / Redis / RabbitMQ / 应用 |
 
 ## 🧰 技术栈
@@ -357,7 +358,7 @@ npm run lint    # ESLint + oxlint
 | `DELETE` | `/api/materials/{id}` | 逻辑删除物资 | JWT |
 | `POST` | `/api/orders` | 提交申领单，异步扣库存 | JWT + `sys:order:add` |
 | `GET` | `/api/orders/page` | 分页查询当前用户申领单（`pageNum` / `pageSize` / `orderNo` / `status`） | JWT |
-| `GET` | `/api/ai/chat/stream` | SSE 流式 AI 对话（`message` 参数） | JWT |
+| `GET` | `/api/ai/chat/stream` | SSE 流式 AI 对话（`conversationId` / `message` / `thinking`） | JWT |
 | `GET` | `/test/hello?name=LogiFlow` | 连通性测试 | 白名单 |
 | `GET` | `/test/biz-error` | 业务异常处理演示 | 白名单 |
 | `GET` | `/test/sys-error` | 系统异常兜底演示 | 白名单 |
@@ -389,7 +390,11 @@ npm run lint    # ESLint + oxlint
 
 > 注意：业务异常（如库存不足、物资不存在）返回 **HTTP 200**，业务码在响应体 `code` 中；未登录由 Security 过滤器直接返回 **HTTP 401**。
 
-> 例外：`GET /api/ai/chat/stream` 是 SSE 流式接口，按 `text/event-stream` 直接推送文本片段，不包装为 `Result`。
+> 例外：`GET /api/ai/chat/stream` 是 SSE 流式接口，按 `text/event-stream` 推送命名事件，不包装为 `Result`：
+>
+> - `event: reasoning` — DeepSeek 思考过程增量（仅在 `thinking=true` 时出现）
+> - `event: message` — 回答正文增量
+> - `event: error` — 流式处理异常，前端单独展示
 
 ## 🤖 AI 助手与 RAG
 
@@ -413,6 +418,17 @@ npm run lint    # ESLint + oxlint
 
 `ResilientRagAdvisor` 包在检索 Advisor 外层：Ollama 未启动或模型缺失时只记录 `WARN` 日志并跳过本次检索，对话继续由 DeepSeek 完成，不会让整个 `/api/ai/chat/stream` 请求失败。
 
+**深度思考（thinking）**
+
+- 前端“深度思考”开关通过 `thinking=true/false` 传给后端；后端用 `OpenAiChatOptions.extraBody` 向 DeepSeek 透传 `{"thinking":{"type":"enabled|disabled"}}`。
+- Spring AI 会把 `reasoning_content` 放进 `Generation` 元数据；后端按累计值做差分后以 `event: reasoning` 推送，正文仍走 `event: message`，前端渲染成可折叠的“思考过程”面板。
+- 思考模式下 DeepSeek 会忽略 `temperature`；关闭思考后配置的温度才生效。
+
+**数据隔离**
+
+- 会话记忆 key 为 `username:conversationId`，即使拿到他人的 `conversationId` 也读不到对方上下文；`conversationId` 需满足 `[A-Za-z0-9_-]{1,64}`。
+- AI 工具通过 `ToolContext` 接收当前登录用户；订单查询复用 `OrderService#getMyOrderByOrderNo`，按 `user_id` 过滤，避免 AI 成为绕过 `/api/orders/page` 数据隔离的旁路。
+
 **不使用 Ollama？**
 
 把 `spring.ai.model.embedding` 指向其他 OpenAI 兼容的 embedding 服务，并配置 `spring.ai.openai.embedding.base-url` / `api-key` / `model` 即可；更换模型后需重建索引。
@@ -435,6 +451,7 @@ flowchart LR
 - Token 为无状态 JWT，服务端不保存会话；`sessionCreationPolicy(STATELESS)`。
 - 权限标识采用 `sys:order:add` 这类格式，由 RBAC 五表 JOIN 聚合到 `UserDetails`，配合 Spring Method Security 使用；当前下单接口要求调用方具备 `sys:order:add` 权限。
 - 未认证与权限不足分别由 `RestAuthenticationEntryPoint` / `RestAccessDeniedHandler` 输出统一的 `Result` 结构。
+- AI 接口同样位于 Security 过滤链之后；工具调用不直接查全表，而是按 `ToolContext` 中的当前用户复用 Service 查询，保证 AI 与普通接口的数据范围一致。
 
 ## 🗄️ 数据库设计
 
@@ -557,6 +574,7 @@ logiflow
 - [x] Docker Compose 编排 MySQL / Redis / RabbitMQ / Backend
 - [x] Vue 3 + Naive UI 脚手架（`frontend/`，Vite 代理已配置）
 - [x] 管理后台页面：登录、物资管理、申领单提交 / 查询、AI 流式对话
+- [x] 管理后台统一工业风白色主题（侧边栏 / 登录页 / AI 控制台）
 - [x] 订单分页查询接口 `GET /api/orders/page`
 - [ ] Nginx 部署前端静态资源
 
@@ -566,6 +584,9 @@ logiflow
 - [x] SSE 流式对话接口 `/api/ai/chat/stream`
 - [x] 对话记忆与多轮会话
 - [x] 基于物资 / 订单数据的工具调用（Function Calling）
+- [x] DeepSeek 深度思考开关与思考过程流式展示
+- [x] 会话隔离（memory key 绑定用户）与 conversationId 格式校验
+- [x] AI 工具订单查询按当前用户隔离
 - [x] RAG 知识库：Ollama `bge-m3` 向量化 + 检索增强，Ollama 不可用时自动降级
 - [ ] 知识库文档上传与增量索引
 

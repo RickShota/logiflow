@@ -5,14 +5,15 @@ import type { GlobalThemeOverrides } from 'naive-ui'
 
 const themeOverrides: GlobalThemeOverrides = {
   common: {
-    primaryColor: '#2563eb',
-    primaryColorHover: '#3b82f6',
-    primaryColorPressed: '#1d4ed8',
-    primaryColorSuppl: '#3b82f6',
-    borderRadius: '8px',
+    // 工业石墨主色，替换原来的品牌蓝
+    primaryColor: '#1f2937',
+    primaryColorHover: '#111827',
+    primaryColorPressed: '#0f172a',
+    primaryColorSuppl: '#374151',
+    borderRadius: '4px',
   },
   Card: {
-    borderRadius: '12px',
+    borderRadius: '4px',
   },
 }
 </script>

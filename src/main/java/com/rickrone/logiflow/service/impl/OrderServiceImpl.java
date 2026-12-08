@@ -39,12 +39,7 @@ public class OrderServiceImpl implements OrderService {
   @Transactional(rollbackFor = Exception.class)
   public String submitOrder(OrderCreateDTO dto, String username) {
     // 1.查当前用户
-    SysUser user = sysUserMapper.selectOne(
-        new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, username)
-    );
-    if (user == null) {
-      throw new BusinessException("用户不存在");
-    }
+    SysUser user = requireUser(username);
     // 2.校验物资与库存初筛
     BizMaterial material = bizMaterialMapper.selectById(dto.getMaterialId());
     if (material == null) {
@@ -75,12 +70,7 @@ public class OrderServiceImpl implements OrderService {
   public Page<OrderVO> getMyOrderPage(String username, long pageNum, long pageSize,
                                       String orderNo, Integer status) {
     // 1. 当前用户：订单按 userId 隔离，避免看到他人的申领记录
-    SysUser user = sysUserMapper.selectOne(
-        new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, username)
-    );
-    if (user == null) {
-      throw new BusinessException("用户不存在");
-    }
+    SysUser user = requireUser(username);
 
     // 2. 组装分页条件：订单号模糊匹配，状态精确匹配，均为可选
     Page<BizOrder> pageParam = new Page<>(pageNum, pageSize);
@@ -116,5 +106,46 @@ public class OrderServiceImpl implements OrderService {
     }).toList();
     voPage.setRecords(records);
     return voPage;
+  }
+
+  @Override
+  public OrderVO getMyOrderByOrderNo(String username, String orderNo) {
+    // 1. 订单按 userId 隔离，与分页查询保持同一套数据范围
+    SysUser user = requireUser(username);
+
+    // 2. 订单号全局唯一，额外加 userId 条件，确保只能查到本人订单
+    String normalizedOrderNo = orderNo == null ? null : orderNo.trim();
+    if (!StringUtils.hasText(normalizedOrderNo)) {
+      return null;
+    }
+    BizOrder order = bizOrderMapper.selectOne(
+        new LambdaQueryWrapper<BizOrder>()
+            .eq(BizOrder::getUserId, user.getId())
+            .eq(BizOrder::getOrderNo, normalizedOrderNo)
+    );
+    if (order == null) {
+      return null;
+    }
+
+    // 3. Entity -> VO，补充物资名，保持与分页查询一致的出参
+    BizMaterial material = bizMaterialMapper.selectById(order.getMaterialId());
+    OrderVO vo = new OrderVO();
+    BeanUtils.copyProperties(order, vo);
+    vo.setMaterialName(material == null ? "物资已删除" : material.getMaterialName());
+    return vo;
+  }
+
+  /**
+   * 按用户名查当前用户，不存在时抛业务异常。
+   * 所有“我的数据”查询共用这一入口，避免漏掉用户存在性校验。
+   */
+  private SysUser requireUser(String username) {
+    SysUser user = sysUserMapper.selectOne(
+        new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, username)
+    );
+    if (user == null) {
+      throw new BusinessException("用户不存在");
+    }
+    return user;
   }
 }

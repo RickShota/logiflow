@@ -107,8 +107,11 @@ async function submit(): Promise<void> {
   justify-content: space-between;
   padding: 48px 56px;
   background:
-    radial-gradient(circle at 15% 12%, rgba(56, 189, 248, 0.28), transparent 42%),
-    linear-gradient(150deg, #0b1220, #12224a 62%, #1d3a7a);
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    radial-gradient(circle at 15% 12%, rgba(234, 88, 12, 0.22), transparent 42%),
+    linear-gradient(150deg, #0b0f14, #1f2937 62%, #111827);
+  background-size: 32px 32px, 32px 32px, auto, auto;
   color: #e2e8f0;
   overflow: hidden;
 }
@@ -120,8 +123,8 @@ async function submit(): Promise<void> {
   bottom: -160px;
   width: 420px;
   height: 420px;
-  border-radius: 50%;
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  transform: rotate(12deg);
 }
 
 .brand-top {
@@ -137,9 +140,10 @@ async function submit(): Promise<void> {
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #38bdf8, #2563eb);
-  color: #fff;
+  border-radius: 3px;
+  background: #ea580c;
+  color: #0b0f14;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   font-weight: 700;
 }
@@ -156,7 +160,7 @@ async function submit(): Promise<void> {
   margin: 0 0 18px;
   font-size: 12px;
   letter-spacing: 0.28em;
-  color: #7dd3fc;
+  color: #fb923c;
 }
 
 .brand-copy h1 {
@@ -192,7 +196,7 @@ async function submit(): Promise<void> {
 }
 
 .highlights span {
-  color: #38bdf8;
+  color: #fb923c;
   font-variant-numeric: tabular-nums;
   font-size: 12px;
   letter-spacing: 0.08em;
@@ -203,31 +207,34 @@ async function submit(): Promise<void> {
   align-items: center;
   justify-content: center;
   padding: 32px;
-  background: #f8fafc;
+  background: #f4f6f8;
 }
 
 .login-card {
   width: 100%;
   max-width: 400px;
   padding: 12px 8px;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
+  border: 1px solid #e4e9ef;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.06);
 }
 
 .login-card h2 {
   margin: 0 0 6px;
-  font-size: 24px;
+  font-size: 22px;
   color: #0f172a;
 }
 
 .card-desc {
   margin: 0 0 26px;
   font-size: 13px;
-  color: #64748b;
+  color: #4b5563;
 }
 
 .hint {
   margin: 18px 0 0;
-  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
   color: #94a3b8;
   text-align: center;
 }

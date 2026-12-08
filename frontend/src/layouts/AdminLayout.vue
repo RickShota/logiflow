@@ -57,6 +57,7 @@ function handleUserSelect(key: string): void {
           <small>物资与订单流转</small>
         </div>
       </div>
+      <div class="nav-label">MODULES / 01</div>
       <n-menu :value="activeKey" :options="menuOptions" @update:value="handleMenuSelect" />
       <div class="sider-footer">Spring Boot 4 · Spring AI</div>
     </n-layout-sider>
@@ -69,7 +70,7 @@ function handleUserSelect(key: string): void {
         </div>
         <n-dropdown :options="userOptions" trigger="click" @select="handleUserSelect">
           <n-button quaternary class="user-button">
-            <n-avatar round size="small" class="avatar">{{ avatarText }}</n-avatar>
+            <n-avatar size="small" class="avatar">{{ avatarText }}</n-avatar>
             <span>{{ auth.username || '未登录' }}</span>
           </n-button>
         </n-dropdown>
@@ -84,10 +85,20 @@ function handleUserSelect(key: string): void {
 
 <style scoped>
 .shell {
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Naive UI 的滚动容器默认按内容高度撑开，显式撑满视口，
+   侧边栏才不会随右侧内容区一起变高 */
+.shell > :deep(.n-layout-scroll-container) {
+  height: 100%;
+  overflow: hidden;
 }
 
 .sider {
+  height: 100%;
+  overflow: hidden;
   background: #fff;
 }
 
@@ -95,20 +106,31 @@ function handleUserSelect(key: string): void {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 22px 20px 18px;
+  padding: 20px 20px 16px;
 }
 
 .brand-mark {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  width: 34px;
+  height: 34px;
+  background: #1f2937;
   color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.brand-mark::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  background: #ea580c;
 }
 
 .brand-text {
@@ -123,24 +145,67 @@ function handleUserSelect(key: string): void {
 }
 
 .brand-text small {
-  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
   color: #94a3b8;
+}
+
+.nav-label {
+  padding: 0 20px 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  color: #94a3b8;
+}
+
+/* 选中项左侧的安全橙指示条。
+   注意必须用 ::after：Naive UI 用 ::before 绘制选中背景，占用它会丢失选中高亮 */
+.sider :deep(.n-menu-item-content) {
+  position: relative;
+}
+
+.sider :deep(.n-menu-item-content--selected)::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  z-index: 1;
+  width: 2px;
+  background: #ea580c;
 }
 
 .sider-footer {
   position: absolute;
-  bottom: 18px;
+  right: 20px;
+  bottom: 16px;
   left: 20px;
-  font-size: 12px;
-  color: #cbd5e1;
+  padding-top: 12px;
+  border-top: 1px solid #e4e9ef;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
 }
 
 .main {
-  background: #f5f7fa;
+  height: 100%;
+  overflow: hidden;
+  background: #f4f6f8;
+}
+
+/* 右侧改成固定头部 + 内容区独立滚动 */
+.main > :deep(.n-layout-scroll-container) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
 }
 
 .header {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   height: 72px;
@@ -149,9 +214,10 @@ function handleUserSelect(key: string): void {
 }
 
 .eyebrow {
-  font-size: 12px;
-  color: #94a3b8;
-  letter-spacing: 0.12em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10px;
+  color: #6b7280;
+  letter-spacing: 0.14em;
 }
 
 .title {
@@ -164,16 +230,26 @@ function handleUserSelect(key: string): void {
 .user-button {
   display: flex;
   align-items: center;
+  font-size: 13px;
+}
+
+/* 头像和用户名在 Naive UI 的内容容器里，gap 必须加在这一层 */
+.user-button :deep(.n-button__content) {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  font-size: 14px;
 }
 
 .avatar {
-  background: linear-gradient(135deg, #2563eb, #0ea5e9);
+  border-radius: 3px;
+  background: #1f2937;
   color: #fff;
 }
 
 .content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: 24px 28px 32px;
 }
 </style>
